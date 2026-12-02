@@ -301,6 +301,8 @@ export interface SlipPdfJob {
   slips?: number
   duplicates_removed?: number
   missing?: number
+  excluded_non_images?: number
+  excluded_reviewed_records?: number
   phase?: string
   error?: string
 }

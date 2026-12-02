@@ -413,6 +413,14 @@ CREATE INDEX IF NOT EXISTS idx_obj_root_lm ON objects(last_modified DESC, key DE
 CREATE INDEX IF NOT EXISTS idx_obj_enrich_pick ON objects(top_prefix, seen_utc DESC)
   WHERE enriched = 0 AND extract_json IS NULL;
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+-- Explicitly reviewed non-evidence/test records. Retain source/index rows and
+-- a full review snapshot; exclusions apply only to the slip-image PDF scope.
+CREATE TABLE IF NOT EXISTS pdf_source_exclusions(
+  key TEXT PRIMARY KEY,
+  reason TEXT NOT NULL,
+  review_json TEXT NOT NULL,
+  reviewed_utc TEXT NOT NULL
+);
 -- Materialized crypto-wallet index (2026-09-16): json_each scans over 700k+
 -- payloads made /api/wallets time out (60s+ on the VM). One row per
 -- object x wallet hit, written through on every payload persist + one-time

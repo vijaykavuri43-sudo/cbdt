@@ -559,7 +559,7 @@ export function OfficerQuery() {
       if (job.state !== 'complete') throw new Error(job.error || 'PDF preparation failed')
       setPdfProgress('Downloading PDF…')
       await saveSlipPdf(job.id, filename)
-      setPdfNote(`${job.slips} deduplicated slips · ${job.duplicates_removed ?? 0} duplicate copies grouped${job.missing ? ` · WARNING: ${job.missing} unavailable images are listed in the PDF` : ''}. Originals are retained.`)
+      setPdfNote(`${job.slips} deduplicated slips · ${job.duplicates_removed ?? 0} duplicate copies grouped${job.excluded_non_images ? ` · ${job.excluded_non_images} non-image sources not included` : ''}${job.excluded_reviewed_records ? ` · ${job.excluded_reviewed_records} reviewed test/non-evidence records excluded` : ''}. Originals are retained.`)
     } catch (e) {
       if (!pdfCancelled.current) setPdfNote(`PDF download failed: ${String(e)}`)
     } finally {

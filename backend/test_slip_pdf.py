@@ -117,6 +117,26 @@ def test_empty_pack_fails_explicitly(database):
     assert not (folder / "slips.pdf").exists()
 
 
+def test_non_image_and_reviewed_test_sources_are_disclosed_not_fetched(database, monkeypatch):
+    rows = [dict(source_key=key, txid=f"{i:064x}", tx_status="verified", rail_id=WALLET)
+            for i, key in enumerate(("deposit/real.jpg", "csv-files/book.xlsx", "deposit/test.jpg"), 1)]
+    monkeypatch.setattr(db, "crypto_slip_candidates", lambda **_: rows)
+    database.execute("INSERT INTO pdf_source_exclusions VALUES (?,?,?,?)",
+                     ("deposit/test.jpg", "reviewed synthetic fixture", "{}", "now"))
+    folder = slip_pdf.job_root() / ("9" * 32)
+    folder.mkdir()
+    job = dict(id="9" * 32, filters=FILTERS, state="queued", processed=0, total=0)
+    calls = []
+    slip_pdf._worker(folder, job, lambda key: calls.append(key) or png())
+    assert job["state"] == "complete", job
+    assert calls == ["deposit/real.jpg"]
+    assert job["excluded_non_images"] == job["excluded_reviewed_records"] == 1
+    assert job["missing"] == 0 and job["slips"] == 1
+    manifest = json.loads((folder / "slips.json").read_text())
+    assert len(manifest["excluded_sources"]) == 2
+    assert database.execute("SELECT COUNT(*) FROM pdf_source_exclusions").fetchone()[0] == 1
+
+
 def test_restart_resumes_verified_checkpoint_and_frozen_selection(database, monkeypatch):
     rows = [dict(source_key=f"deposit/{i}.png", txid=f"{i:064x}",
                  tx_status="verified", rail_id=WALLET, network="TRON") for i in (1, 2)]

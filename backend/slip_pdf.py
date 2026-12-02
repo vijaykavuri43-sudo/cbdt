@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import io
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -210,7 +211,28 @@ def _run_worker(folder, job, fetch_bytes):
                 raw = json.loads(snapshot.read_text())
             else:
                 raw = db.crypto_slip_candidates(**job["filters"])
+                reviewed = {r["key"]: r["reason"] for r in db.connect().execute(
+                    "SELECT key,reason FROM pdf_source_exclusions"
+                )}
+                selected, excluded = [], []
+                for row in raw:
+                    key = row["source_key"]
+                    media_type = mimetypes.guess_type(key)[0]
+                    reason = reviewed.get(key)
+                    if not reason and media_type and not media_type.startswith("image/"):
+                        reason = "non_image_source: " + media_type
+                    if reason:
+                        excluded.append(dict(source_key=key, reason=reason))
+                    else:
+                        selected.append(row)
+                _write(folder / "excluded-sources.json", excluded)
+                raw = selected
                 _write(snapshot, raw)
+            exclusions_path = folder / "excluded-sources.json"
+            excluded = json.loads(exclusions_path.read_text()) if exclusions_path.exists() else []
+            job["excluded_sources"] = len(excluded)
+            job["excluded_non_images"] = sum(r["reason"].startswith("non_image_source:") for r in excluded)
+            job["excluded_reviewed_records"] = len(excluded) - job["excluded_non_images"]
             if not raw:
                 raise ValueError("No crypto source images match the selected filters.")
             by_key = {r["source_key"]: r for r in raw}
@@ -300,12 +322,17 @@ def _run_worker(folder, job, fetch_bytes):
             job.update(phase="rendering", updated=time.time())
             _write(status, job)
             render_pdf(folder / "slips.pdf", final, job["filters"], len(raw))
+            manifest_path = folder / "slips.json"
+            manifest = json.loads(manifest_path.read_text())
+            manifest["excluded_sources"] = excluded
+            _write(manifest_path, manifest)
             from .evidence import append_collection_log
             with (folder / "slips.pdf").open("rb") as output:
                 output_sha = hashlib.file_digest(output, "sha256").hexdigest()
             append_collection_log(dict(event="officer_deduplicated_crypto_pdf", method="filtered source images and conservative deduplication",
                 artifact_path=str(folder / "slips.pdf"), artifact_sha256=output_sha,
-                source_files=len(raw), slips=len(final), missing=missing, filters=job["filters"]))
+                source_files=len(raw), slips=len(final), missing=missing,
+                excluded_sources=excluded, filters=job["filters"]))
             job.update(state="complete", slips=len(final), missing=missing,
                        duplicates_removed=len(raw) - len(final), sha256=output_sha, updated=time.time())
             _write(status, job)
