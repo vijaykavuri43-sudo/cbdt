@@ -69,6 +69,34 @@ class DiskCacheTests(unittest.TestCase):
     def test_missing_file_is_not_an_error(self):
         self.assertFalse(app_mod._load_cache_from_disk("stats"))
 
+    def test_idle_worker_serves_owner_status_snapshot(self):
+        # Only one of the two uvicorn workers owns the collector. The other
+        # must not publish its idle placeholder as the bucket state.
+        self._write_snapshot(
+            "status",
+            {
+                "phase": "live-polling",
+                "sweep_done": True,
+                "objects_total": 760593,
+                "last_poll_utc": "2026-12-02T06:44:42Z",
+            },
+        )
+        got = app_mod._published_collector_status()
+        self.assertEqual(got["phase"], "live-polling")
+        self.assertEqual(got["objects_total"], 760593)
+
+    def test_idle_snapshot_is_not_used_as_live_state(self):
+        self._write_snapshot("status", {"phase": "idle", "objects_total": 0})
+        self.assertEqual(app_mod._published_collector_status(), {})
+
+    def test_expired_status_snapshot_is_not_used(self):
+        self._write_snapshot(
+            "status",
+            {"phase": "live-polling", "objects_total": 1},
+            saved=time.time() - 600,
+        )
+        self.assertEqual(app_mod._published_collector_status(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

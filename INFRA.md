@@ -71,6 +71,15 @@ interop issue without changing other apps' gcloud configurations. Override with
 Defaults live in `docker-compose.yml` (`S3LM_GCS_BUCKET`, `S3SYNC_GCS_BUCKET`) and
 `backend/config.py`. The VM uses compose defaults (no `.env` overrides on the VM).
 
+> **2026-12-02 upstream source status:** b1 (`bx-s3-dev-001`) and b3
+> (`tw-artifacts-center`) still allow anonymous listing. b2 (`bxs3dev001`)
+> returns **403 AccessDenied for ListBucket** (direct GetObject still works),
+> and b4 (`bx-s3-dev-002`) returns **403 for all anonymous requests**. Both
+> stopped syncing around **2026-11-13 03:35 UTC**. These are third-party buckets
+> we do not own; the GCS mirrors below are the preserved evidentiary copy and
+> all four dashboards continue to serve them. The UI reports
+> `UPSTREAM S3 FORBIDDEN (403)` on b2/b4.
+
 > ⚠️ `S3LM_PUBLIC_URL` (default `http://8.231.108.145`, set in compose) is baked
 > into officer-verifiable exhibit links in CSV exports. If the VM is ever
 > recreated with a **new external IP**, update `S3LM_PUBLIC_URL` and redeploy —
@@ -84,25 +93,39 @@ cd s3-live-monitor
 ./deploy/ship.sh --vm s3lm-budget "msg"  # explicit VM (same default)
 ```
 
-Rules: fix locally → run `pytest` (148 tests must pass) → `ship.sh` → verify
-`http://<IP>/api/healthz` is 200 and `docker ps` shows both containers healthy.
+Rules: fix locally → run `pytest` (all tests must pass) → `ship.sh` → verify
+`http://<IP>/api/healthz` is 200 and `docker ps` shows all eight containers healthy.
 Never edit code directly on the VM — the next deploy (`git reset --hard`) wipes it.
 
 ## 5. Quick triage cheat-sheet (on the VM)
 
 ```bash
-sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 6 containers healthy
+sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 8 containers healthy
 curl -s -m 10 http://127.0.0.1/api/healthz && echo         # :80 (b1)
 curl -s -m 10 http://127.0.0.1:81/api/healthz && echo      # :81 (b2)
 curl -s -m 10 http://127.0.0.1:82/api/healthz && echo      # :82 (b3)
+curl -s -m 10 http://127.0.0.1:83/api/healthz && echo      # :83 (b4)
 grep 's3lm-watchdog' /var/log/syslog | tail -n 5           # watchdog restarts
 sudo docker logs --since 10m s3lm 2>&1 | tail -n 30        # app logs
 sudo docker logs --since 10m s3sync 2>&1 | tail -n 30      # mirror-worker logs
 sudo docker logs --since 10m s3sync-b2 2>&1 | tail -n 30   # b2 mirror logs
 sudo docker logs --since 10m s3sync-b3 2>&1 | tail -n 30   # b3 mirror logs
+sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
 ```
 
 ## 6. Change log (keep this updated when infra moves)
+
+- 2026-12-02, 06:30 UTC: **Recovered the dashboard after a stopped VM.**
+  `s3lm-budget` was found `TERMINATED` (clean ACPI power-off on 2026-12-01
+  17:33 UTC) and was started; all eight containers and all four dashboards are
+  healthy again. Upstream source audit: b1/b3 still list publicly; b2
+  (`bxs3dev001`) now returns 403 for ListBucket (GetObject still works) and b4
+  (`bx-s3-dev-002`) returns 403 for every anonymous request. Both stopped
+  syncing around 2026-11-13 03:35 UTC; they are third-party buckets we do not
+  own, so the preserved GCS mirrors remain the evidence of record. Also fixed
+  `/api/status` alternating between `live-polling` and `idle` because the
+  non-collector uvicorn worker published its idle placeholder; it now serves
+  the collector owner's persisted status snapshot.
 
 - 2026-11-25, 16:23 UTC: **Completed organization transfer** of the existing
   project from `v2660228-org` (`237163885821`) to `jk5391775-org`

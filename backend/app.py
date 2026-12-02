@@ -789,8 +789,34 @@ def enrichment_progress_cached() -> dict:
     return cached("enrichment-progress", 60.0, db.enrichment_progress)
 
 
+def _published_collector_status(max_age_sec: float = 120.0) -> dict:
+    """Return the collector-owner worker's persisted /api/status snapshot.
+
+    uvicorn runs two workers; only one owns the background collector pipeline.
+    The other serves HTTP with an idle in-memory Collector, so /api/status used
+    to flip between live-polling and idle (and bucket_live null) depending on
+    which worker answered a request. The owner persists its status payload
+    every ~10s; an idle worker serves that snapshot instead of its placeholder.
+    """
+    try:
+        payload = json.loads(_cache_file("status").read_text(encoding="utf-8"))
+        if payload.get("key") != "status":
+            return {}
+        age = time.time() - float(payload.get("saved") or 0)
+        if age < 0 or age > max_age_sec:
+            return {}
+        value = payload.get("value") or {}
+        if value.get("phase") not in ("live-polling", "sweep"):
+            return {}
+        return value
+    except Exception:
+        return {}
+
+
 def _build_status():
     st = dict(collector.state)
+    if st.get("phase") == "idle":
+        st.update(_published_collector_status())
     try:
         st["objects_total"] = collector.total_objects()
     except Exception:
