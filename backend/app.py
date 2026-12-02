@@ -768,7 +768,15 @@ def mirror_sync(_=Depends(auth)):
 # ---------------- status / stats ----------------
 @app.get("/api/status")
 def status(_=Depends(auth)):
-    return cached("status", 5.0, _build_status)
+    st = cached("status", 5.0, _build_status)
+    # The HTTP-only uvicorn worker restores the previous snapshot before its
+    # first rebuild; patch an idle cached payload with the owner's live state
+    # so the console never flashes "idle / bucket unreachable" after a deploy.
+    if st.get("phase") == "idle":
+        shared = _published_collector_status()
+        if shared:
+            st = {**st, **shared}
+    return st
 
 
 # Officer-facing times follow Indian Standard Time (UTC+5:30) — the bucket
