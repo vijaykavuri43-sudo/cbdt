@@ -1,6 +1,7 @@
 """Collector: full manifest sweep + incremental watermark polling + SSE event bus."""
 
 import fcntl
+import json
 import os
 import threading
 import time
@@ -72,6 +73,36 @@ class Collector:
         # (crawl_once) — see comment there for why the watermark poll alone
         # cannot see new uploads whose keys sort before the watermark.
         self._crawl_cursor: dict[str, Optional[str]] = {}
+        # Shared collector state: only the lock-owner worker runs the pipeline,
+        # but every uvicorn worker serves /api/status. The owner publishes its
+        # state here so an idle worker never reports the bucket as idle/0.
+        self._state_path = config.DATA_DIR / "collector-state.json"
+
+    def _state_writer(self):
+        """Publish the owner's collector state for the HTTP-only workers."""
+        while not self._stop.wait(5.0):
+            try:
+                payload = dict(self.state)
+                payload["updated_epoch"] = time.time()
+                tmp = self._state_path.with_name(
+                    self._state_path.name + f".{os.getpid()}.tmp"
+                )
+                tmp.write_text(json.dumps(payload, default=str), encoding="utf-8")
+                os.replace(tmp, self._state_path)
+            except Exception:
+                pass
+
+    def published_state(self, max_age_sec: float = 120.0) -> dict:
+        """Latest state published by the collector-owner worker, if fresh."""
+        try:
+            data = json.loads(self._state_path.read_text(encoding="utf-8"))
+            age = time.time() - float(data.get("updated_epoch") or 0)
+            if 0 <= age <= max_age_sec and data.get("phase") in ("live-polling", "sweep"):
+                data.pop("updated_epoch", None)
+                return data
+        except Exception:
+            pass
+        return {}
 
     def record_liveness(self, ok: bool) -> bool:
         """Debounced bucket-liveness recorder (bucket-blip review 2026-09-05).
@@ -626,6 +657,9 @@ class Collector:
             )
             return
         self._background_lock_fd = fd
+        threading.Thread(
+            target=self._state_writer, daemon=True, name="collector-state"
+        ).start()
 
         master = evidence.load_master_vpas()
         master_wallets = evidence.load_master_wallets()
