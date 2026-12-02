@@ -122,7 +122,11 @@ class S3PublicClient:
 def quote_key(key: str) -> str:
     from urllib.parse import quote
 
-    return quote(key, safe="/-._~")
+    # Preserve opaque S3 dot segments; never let the HTTP client resolve them.
+    return "/".join(
+        "%2E" * len(part) if part in (".", "..") else quote(part, safe="-._~")
+        for part in key.split("/")
+    )
 
 
 def parse_s3_ts(ts: Optional[str]) -> str:

@@ -302,7 +302,12 @@ def source_inventory_summary(
 def s3_escape(key: str) -> str:
     from urllib.parse import quote
 
-    return quote(key, safe="/-._~")
+    # S3 keys are opaque, not filesystem paths. HTTP clients normalize literal
+    # dot segments before sending, yielding a false 404 for an existing key.
+    return "/".join(
+        "%2E" * len(part) if part in (".", "..") else quote(part, safe="-._~")
+        for part in key.split("/")
+    )
 
 
 class Throttle:
