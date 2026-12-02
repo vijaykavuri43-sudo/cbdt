@@ -30,6 +30,25 @@ MAX_IMAGE_BYTES = 25 * 1024 * 1024
 MIN_FREE_BYTES = 128 * 1024 * 1024
 
 
+def _non_image_type(key):
+    # Slim runtime images do not necessarily ship /etc/mime.types. In
+    # particular .xlsx can otherwise be classified as unknown and sent to PIL.
+    suffix = Path(key).suffix.lower()
+    known = {
+        ".xlsx": "spreadsheet", ".xls": "spreadsheet", ".csv": "spreadsheet",
+        ".tsv": "spreadsheet", ".ods": "spreadsheet", ".pdf": "document",
+        ".doc": "document", ".docx": "document", ".txt": "text",
+        ".json": "data", ".log": "log", ".apk": "application",
+        ".zip": "archive", ".gz": "archive", ".wav": "audio",
+        ".mp3": "audio", ".amr": "audio", ".ogg": "audio",
+        ".mp4": "video", ".mov": "video", ".webm": "video", ".avi": "video",
+    }
+    if suffix in known:
+        return known[suffix]
+    media_type = mimetypes.guess_type(key)[0]
+    return media_type if media_type and not media_type.startswith("image/") else None
+
+
 def download_ticket(job_id, expires=None):
     expires = int(time.time()) + 600 if expires is None else expires
     message = f"slip-pdf:{job_id}:{expires}"
@@ -217,9 +236,9 @@ def _run_worker(folder, job, fetch_bytes):
                 selected, excluded = [], []
                 for row in raw:
                     key = row["source_key"]
-                    media_type = mimetypes.guess_type(key)[0]
+                    media_type = _non_image_type(key)
                     reason = reviewed.get(key)
-                    if not reason and media_type and not media_type.startswith("image/"):
+                    if not reason and media_type:
                         reason = "non_image_source: " + media_type
                     if reason:
                         excluded.append(dict(source_key=key, reason=reason))
@@ -317,6 +336,11 @@ def _run_worker(folder, job, fetch_bytes):
                         row.pop("image_error", None)
             missing = sum(not r.get("image_path") for r in final)
             if missing:
+                _write(folder / "missing-sources.json", [
+                    dict(source_keys=r["source_keys"], error=r.get("image_error", "Source unavailable"))
+                    for r in final if not r.get("image_path")
+                ])
+                job["missing"] = missing
                 raise ValueError(f"{missing} matching slip image(s) could not be read. No incomplete PDF was produced. Check source availability and retry.")
             db.save_slip_fingerprints(fingerprints)
             job.update(phase="rendering", updated=time.time())

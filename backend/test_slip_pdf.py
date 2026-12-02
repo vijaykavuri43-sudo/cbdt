@@ -118,6 +118,7 @@ def test_empty_pack_fails_explicitly(database):
 
 
 def test_non_image_and_reviewed_test_sources_are_disclosed_not_fetched(database, monkeypatch):
+    monkeypatch.setattr(slip_pdf.mimetypes, "guess_type", lambda _: (None, None))
     rows = [dict(source_key=key, txid=f"{i:064x}", tx_status="verified", rail_id=WALLET)
             for i, key in enumerate(("deposit/real.jpg", "csv-files/book.xlsx", "deposit/test.jpg"), 1)]
     monkeypatch.setattr(db, "crypto_slip_candidates", lambda **_: rows)
@@ -317,6 +318,9 @@ def test_missing_image_fails_without_producing_partial_pdf(database):
         return png()
     slip_pdf._worker(folder, job, fetch)
     assert job["state"] == "failed" and "No incomplete PDF" in job["error"]
+    assert job["missing"] == 1
+    missing = json.loads((folder / "missing-sources.json").read_text())
+    assert missing[0]["source_keys"] == ["deposit/b.jpg"]
     assert not (folder / "slips.pdf").exists()
 
 
