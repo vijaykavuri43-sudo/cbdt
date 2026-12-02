@@ -117,6 +117,89 @@ def test_empty_pack_fails_explicitly(database):
     assert not (folder / "slips.pdf").exists()
 
 
+def test_restart_resumes_verified_checkpoint_and_frozen_selection(database, monkeypatch):
+    rows = [dict(source_key=f"deposit/{i}.png", txid=f"{i:064x}",
+                 tx_status="verified", rail_id=WALLET, network="TRON") for i in (1, 2)]
+    monkeypatch.setattr(db, "crypto_slip_candidates", lambda **_: rows)
+    folder = slip_pdf.job_root() / ("3" * 32)
+    folder.mkdir()
+    job = dict(id="3" * 32, filters=FILTERS, state="queued", processed=0, total=0)
+
+    class ProcessDeath(BaseException):
+        pass
+
+    fetched = []
+    def interrupted_fetch(key):
+        if fetched:
+            raise ProcessDeath()
+        fetched.append(key)
+        return png("white")
+
+    with pytest.raises(ProcessDeath):
+        slip_pdf._worker(folder, job, interrupted_fetch)
+    assert (folder / "slip-0.json").exists()
+    assert job["processed"] == 1
+    monkeypatch.setattr(db, "crypto_slip_candidates", lambda **_: pytest.fail("Selection must stay frozen"))
+    calls = []
+    slip_pdf._worker(folder, job, lambda key: calls.append(key) or png("black"))
+    assert job["state"] == "complete", job
+    assert calls == [key for key in ("deposit/1.png", "deposit/2.png") if key not in fetched]
+    assert job["reused_images"] == 1 and job["resume_count"] == 1
+    assert len(PdfReader(folder / "slips.pdf").pages) == 2
+
+
+def test_corrupt_checkpoint_is_refetched_not_silently_reused(database, monkeypatch):
+    seed(database, "deposit/a.jpg")
+    folder = slip_pdf.job_root() / ("4" * 32)
+    folder.mkdir()
+    job = dict(id="4" * 32, filters=FILTERS, state="queued", processed=0, total=0)
+    original_render = slip_pdf.render_pdf
+    class ProcessDeath(BaseException):
+        pass
+    monkeypatch.setattr(slip_pdf, "render_pdf", lambda *_: (_ for _ in ()).throw(ProcessDeath()))
+    with pytest.raises(ProcessDeath):
+        slip_pdf._worker(folder, job, lambda _: png())
+    next(folder.glob("slip-*.png")).write_bytes(b"corrupted")
+    monkeypatch.setattr(slip_pdf, "render_pdf", original_render)
+    calls = []
+    slip_pdf._worker(folder, job, lambda key: calls.append(key) or png())
+    assert job["state"] == "complete"
+    assert calls == ["deposit/a.jpg"]
+
+
+def test_worker_lock_prevents_duplicate_execution(database, monkeypatch):
+    import fcntl
+    folder = slip_pdf.job_root() / ("5" * 32)
+    folder.mkdir()
+    with (folder / "worker.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        monkeypatch.setattr(slip_pdf, "_run_worker", lambda *_: pytest.fail("Job already owned"))
+        slip_pdf._worker(folder, dict(state="queued"), lambda _: b"")
+
+
+def test_startup_resumes_durable_job_and_fails_legacy_interruption(database, monkeypatch):
+    from types import SimpleNamespace
+    launches = []
+    monkeypatch.setattr(slip_pdf.threading, "Thread", lambda **kw: SimpleNamespace(start=lambda: launches.append(kw)))
+    for name in ("6" * 32, "7" * 32):
+        folder = slip_pdf.job_root() / name
+        folder.mkdir()
+        slip_pdf._write(folder / "status.json", dict(id=name, filters=FILTERS, state="running", processed=12, updated=0))
+    slip_pdf._write(slip_pdf.job_root() / ("6" * 32) / "candidates.json", [])
+    slip_pdf.resume_jobs(lambda _: b"")
+    assert len(launches) == 1
+    assert launches[0]["args"][1]["id"] == "6" * 32
+    assert slip_pdf.read_job("7" * 32)["state"] == "failed"
+
+
+def test_completed_job_is_not_rendered_again(database, monkeypatch):
+    folder = slip_pdf.job_root() / ("8" * 32)
+    folder.mkdir()
+    slip_pdf._write(folder / "status.json", dict(state="complete", updated=0))
+    monkeypatch.setattr(slip_pdf, "_run_worker", lambda *_: pytest.fail("Already complete"))
+    slip_pdf._worker(folder, dict(state="queued"), lambda _: b"")
+
+
 def test_large_pack_exceeds_both_old_limits_without_omission(database, monkeypatch):
     rows = [dict(source_key=f"deposit/{i}.png", txid=f"{i % 501:064x}",
                  tx_status="verified", rail_id=WALLET, network="TRON") for i in range(5511)]

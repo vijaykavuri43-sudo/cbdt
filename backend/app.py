@@ -420,6 +420,11 @@ def startup():
     # uvicorn worker starts cold; this lets /api/status, /api/stats and
     # /api/types answer instantly after a deploy and rebuild in background.
     _load_all_cache_from_disk()
+    # Durable PDF checkpoints survive deployment/worker replacement. Job locks
+    # deduplicate recovery across API workers; rendering remains serialized.
+    from . import slip_pdf
+
+    slip_pdf.resume_jobs(_pdf_slip_bytes)
     db.connect()
     # Tronscan verification worker: one leader per deployment (file lock), so
     # 2 uvicorn workers never double-hit the public API or race on the queue.

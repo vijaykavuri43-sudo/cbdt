@@ -306,11 +306,25 @@ export interface SlipPdfJob {
 }
 
 export async function waitForSlipPdf(job: SlipPdfJob, onProgress: (message: string) => void, cancelled: () => boolean): Promise<SlipPdfJob> {
+  let disconnectedAt = 0
   while (job.state === 'queued' || job.state === 'running') {
     if (cancelled()) throw new Error('PDF view closed')
     onProgress(job.state === 'queued' ? 'PDF queued…' : job.phase === 'rendering' ? `Writing PDF · ${job.total} slips…` : `Preparing PDF · ${job.processed}/${job.total || '…'} slips`)
     await new Promise((resolve) => window.setTimeout(resolve, 1500))
-    job = await api<SlipPdfJob>(`/api/export/crypto-slips-pdf/${job.id}`)
+    try {
+      job = await api<SlipPdfJob>(`/api/export/crypto-slips-pdf/${job.id}`)
+      disconnectedAt = 0
+    } catch (error) {
+      // A deploy briefly drops connections; the disk-backed job resumes on
+      // startup. Retry status reads only, never create duplicate export jobs.
+      const transient = error instanceof TypeError ||
+        (error instanceof Error && (error.name === 'AbortError' || /^(5\d\d|429)\b/.test(error.message)))
+      if (!transient || error instanceof AuthError) throw error
+      disconnectedAt ||= Date.now()
+      if (Date.now() - disconnectedAt > 120000) throw new Error('PDF server is unavailable. The saved job will resume when the server returns.')
+      onProgress('Reconnecting to saved PDF job…')
+      await new Promise((resolve) => window.setTimeout(resolve, 3000))
+    }
   }
   return job
 }

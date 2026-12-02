@@ -77,7 +77,7 @@ def job_root():
 
 def _write(path, value):
     temp = path.with_suffix("." + uuid.uuid4().hex + ".tmp")
-    temp.write_text(json.dumps(value, ensure_ascii=True))
+    temp.write_text(json.dumps(value, ensure_ascii=True, default=lambda v: sorted(v) if isinstance(v, set) else str(v)))
     os.chmod(temp, 0o600)
     os.replace(temp, path)
 
@@ -103,6 +103,8 @@ def start_job(filters, fetch_bytes):
         fcntl.flock(guard, fcntl.LOCK_EX)
         active = 0
         for path in root.glob("*/status.json"):
+            if not re.fullmatch(r"[0-9a-f]{32}", path.parent.name):
+                continue
             try:
                 job = read_job(path.parent.name)
             except (ValueError, FileNotFoundError):
@@ -142,7 +144,55 @@ def pixel_fingerprint(data):
         return image, digest
 
 
+def resume_jobs(fetch_bytes):
+    """Resume durable jobs after API worker/container replacement.
+
+    Per-job flock below prevents duplicate work across the two API processes.
+    Old jobs without a frozen candidate snapshot cannot safely reuse numbered
+    files: mark them interrupted explicitly rather than hang for 30 minutes.
+    """
+    root = job_root()
+    with (root / "queue.lock").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        for path in sorted(root.glob("*/status.json")):
+            if not re.fullmatch(r"[0-9a-f]{32}", path.parent.name):
+                continue
+            try:
+                job = json.loads(path.read_text())
+                if job["state"] not in ("queued", "running"):
+                    continue
+                if job.get("processed", 0) and not (path.parent / "candidates.json").exists():
+                    job.update(state="failed", updated=time.time(),
+                               error="Legacy PDF preparation was interrupted by a restart. Prepare it again; new jobs resume automatically.")
+                    _write(path, job)
+                    continue
+                threading.Thread(target=_worker, args=(path.parent, job, fetch_bytes),
+                                 daemon=True, name="pdf-resume-" + path.parent.name[:8]).start()
+            except (OSError, ValueError, KeyError):
+                continue
+
+
 def _worker(folder, job, fetch_bytes):
+    # The lock belongs to an open file descriptor, so process death releases it.
+    # A sibling startup must never run the same job or overwrite its status.
+    with (folder / "worker.lock").open("a") as ownership:
+        try:
+            fcntl.flock(ownership, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        status_path = folder / "status.json"
+        if status_path.exists():
+            latest = json.loads(status_path.read_text())
+            if latest["state"] not in ("queued", "running"):
+                return
+            job.update(latest)
+        try:
+            _run_worker(folder, job, fetch_bytes)
+        finally:
+            db.close()
+
+
+def _run_worker(folder, job, fetch_bytes):
     status = folder / "status.json"
     fingerprints = []
     try:
@@ -150,10 +200,17 @@ def _worker(folder, job, fetch_bytes):
         # processes and protects the live query workload from parallel packs.
         with _heartbeat(folder), (job_root() / "render.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            job.update(state="running", updated=time.time())
+            job.update(state="running", phase="preparing", reused_images=0,
+                       resume_count=job.get("resume_count", 0) + int((folder / "candidates.json").exists()),
+                       updated=time.time())
             _write(status, job)
             _check_space(folder)
-            raw = db.crypto_slip_candidates(**job["filters"])
+            snapshot = folder / "candidates.json"
+            if snapshot.exists():
+                raw = json.loads(snapshot.read_text())
+            else:
+                raw = db.crypto_slip_candidates(**job["filters"])
+                _write(snapshot, raw)
             if not raw:
                 raise ValueError("No crypto source images match the selected filters.")
             by_key = {r["source_key"]: r for r in raw}
@@ -162,6 +219,28 @@ def _worker(folder, job, fetch_bytes):
             _write(status, job)
             loaded = []
             for index, row in enumerate(grouped):
+                checkpoint = folder / f"slip-{index}.json"
+                if checkpoint.exists():
+                    try:
+                        saved = json.loads(checkpoint.read_text())
+                        # Never trust a checkpoint path outside this job folder.
+                        filename = saved["filename"]
+                        if not re.fullmatch(rf"slip-{index}\.(jpg|png)", filename):
+                            raise ValueError("Invalid checkpoint filename")
+                        prepared = folder / filename
+                        if saved["row"]["source_key"] not in row["source_keys"]:
+                            raise ValueError("Checkpoint source changed")
+                        with prepared.open("rb") as source:
+                            digest = hashlib.file_digest(source, "sha256").hexdigest()
+                        if digest != saved["prepared_sha256"]:
+                            raise ValueError("Checkpoint image changed")
+                        loaded.append(dict(saved["row"], image_path=str(prepared)))
+                        fingerprints.append(tuple(saved["fingerprint"]))
+                        job.update(processed=index + 1, reused_images=job["reused_images"] + 1, updated=time.time())
+                        _write(status, job)
+                        continue
+                    except (OSError, ValueError, KeyError, TypeError):
+                        pass  # Re-fetch corrupt/incomplete checkpoints, never omit.
                 error = "Source unavailable"
                 for key in [row["source_key"]] + [k for k in row["source_keys"] if k != row["source_key"]]:
                     try:
@@ -170,8 +249,8 @@ def _worker(folder, job, fetch_bytes):
                         image, pixels = pixel_fingerprint(data)
                         sha = hashlib.sha256(data).hexdigest()
                         meta = by_key[key]
-                        fingerprints.append((key, meta.get("object_etag") or "", meta.get("object_size") or len(data),
-                                             sha, pixels, datetime.now(timezone.utc).isoformat()))
+                        fingerprint = (key, meta.get("object_etag") or "", meta.get("object_size") or len(data),
+                                       sha, pixels, datetime.now(timezone.utc).isoformat())
                         # Keep JPEG/PNG originals byte-for-byte: no thumbnail,
                         # resampling, recompression, crop or added annotation.
                         with Image.open(io.BytesIO(data)) as source:
@@ -179,12 +258,21 @@ def _worker(folder, job, fetch_bytes):
                             orientation = source.getexif().get(274, 1)
                         if original_format in ("JPEG", "PNG") and orientation == 1:
                             path = folder / f"slip-{index}.{'jpg' if original_format == 'JPEG' else 'png'}"
-                            path.write_bytes(data)
+                            temp = path.with_suffix(path.suffix + ".tmp")
+                            temp.write_bytes(data)
+                            os.replace(temp, path)
                         else:
                             path = folder / f"slip-{index}.png"
-                            image.save(path, "PNG")  # lossless format/orientation normalization
+                            temp = path.with_suffix(".png.tmp")
+                            image.save(temp, "PNG")  # lossless format/orientation normalization
+                            os.replace(temp, path)
                         image.close()
                         row.update(source_key=key, image_path=str(path), content_sha256=sha, pixel_sha256=pixels)
+                        with path.open("rb") as prepared:
+                            prepared_sha = hashlib.file_digest(prepared, "sha256").hexdigest()
+                        _write(checkpoint, dict(filename=path.name, prepared_sha256=prepared_sha,
+                            row={k: v for k, v in row.items() if k != "image_path"}, fingerprint=fingerprint))
+                        fingerprints.append(fingerprint)
                         error = ""
                         break
                     except Exception as exc:
