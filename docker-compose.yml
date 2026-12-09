@@ -24,10 +24,10 @@ services:
       - S3LM_GCS_PREFIX=s3-mirror/
       - S3LM_SOURCE_LABEL=bx-s3-dev-001
       - S3LM_SYNC_STATUS_PREFIX=s3-mirror-sync/
-      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
       # Container-network URLs for cross-source AI questions (host-mapped ports
       # are not reachable from inside another app container).
-      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
       # Public base URL used for officer-verifiable exhibit links in CSV exports.
       # MUST be updated if the VM is ever recreated with a new external IP.
       - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL:-http://8.231.108.145}
@@ -164,10 +164,10 @@ services:
       - S3LM_BUCKET_URL=https://bxs3dev001.s3.ap-southeast-1.amazonaws.com
       - S3LM_SOURCE_LABEL=bxs3dev001
       - S3LM_SYNC_STATUS_PREFIX=s3-mirror-bxs3dev001-sync/
-      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
       # Container-network URLs for cross-source AI questions (host-mapped ports
       # are not reachable from inside another app container).
-      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
       - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL_B2:-http://8.231.108.145:81}
       - S3LM_DOWNLOADS_SUBDIR=bxs3dev001
       - S3LM_DEFAULT_PREFIXES=deposit/,withdrawal/
@@ -282,10 +282,10 @@ services:
       - S3LM_BUCKET_URL=https://tw-artifacts-center.s3.ap-southeast-1.amazonaws.com
       - S3LM_SOURCE_LABEL=tw-artifacts-center
       - S3LM_SYNC_STATUS_PREFIX=s3-mirror-tw-artifacts-sync/
-      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
       # Container-network URLs for cross-source AI questions (host-mapped ports
       # are not reachable from inside another app container).
-      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
       - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL_B3:-http://8.231.108.145:82}
       - S3LM_DOWNLOADS_SUBDIR=tw-artifacts-center
       - S3LM_DEFAULT_PREFIXES=QR-images/,payment-proofs/,development/
@@ -395,10 +395,10 @@ services:
       - S3LM_BUCKET_URL=https://bx-s3-dev-002.s3.ap-southeast-1.amazonaws.com
       - S3LM_SOURCE_LABEL=bx-s3-dev-002
       - S3LM_SYNC_STATUS_PREFIX=s3-mirror-bx-s3-dev-002-sync/
-      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
       # Container-network URLs for cross-source AI questions (host-mapped ports
       # are not reachable from inside another app container).
-      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
       - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL_B4:-http://8.231.108.145:83}
       - S3LM_DOWNLOADS_SUBDIR=bx-s3-dev-002
       - S3LM_DEFAULT_PREFIXES=deposit/,withdrawal/
@@ -486,6 +486,196 @@ services:
       timeout: 5s
       retries: 3
 
+  # ---------- Bucket 5: payment-static (ap-south-1, Django admin static) ----------
+  # Dashboard: http://<VM-IP>:84/ · mirror: gs://…/s3-mirror-payment-static/
+  # Added 2026-12-09 (deep-preserve-dashboard): anonymous-listable operator-adjacent
+  # payment bucket (admin/css/js/fonts/grappelli prefixes). Lean instance: no slip
+  # OCR (static assets, no payment slips), 1 enrich worker, 2G cap.
+  # Watchlist NOT mirrored (see deep-preserve REPORT): business-apk-store-495456622134
+  # (list-denied 403, objects public - HEAD inventory only), gc-seo-bucket (private),
+  # referral/unattributed buckets (uploads-live, chats, notificationss3, wallet-images...).
+  s3lm-b5:
+    build: .
+    image: s3lm:latest
+    container_name: s3lm-b5
+    command: ["python", "-m", "uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8787", "--workers", "1", "--timeout-graceful-shutdown", "30"]
+    stop_grace_period: 60s
+    ports:
+      - "84:8787"
+    environment:
+      - S3LM_TOKEN=${S3LM_TOKEN_B5:-}
+      - S3LM_NO_GATE=${S3LM_NO_GATE:-}
+      - S3LM_HOST=0.0.0.0
+      - S3LM_PORT=8787
+      - S3LM_OBJECT_SOURCE=gcs
+      - S3LM_GCS_BUCKET=${S3LM_GCS_BUCKET:-cbtf-case-evidence-518405669914}
+      - S3LM_GCS_PREFIX=s3-mirror-payment-static/
+      - S3LM_BUCKET_URL=https://payment-static.s3.ap-south-1.amazonaws.com
+      - S3LM_SOURCE_LABEL=payment-static
+      - S3LM_SYNC_STATUS_PREFIX=s3-mirror-payment-static-sync/
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
+      - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL_B5:-http://8.231.108.145:84}
+      - S3LM_DOWNLOADS_SUBDIR=payment-static
+      - S3LM_DEFAULT_PREFIXES=admin/,css/,js/,fonts/,img/
+      - S3LM_HOT_PREFIXES=admin/,css/,js/
+      - S3LM_ENRICH_MAX_AGE_HOURS=0
+      - S3LM_ENRICH_WORKERS=1
+      - S3LM_ENRICH_BATCH=32
+      - OMP_THREAD_LIMIT=1
+      - S3LM_SLIP_OCR=0
+      - S3LM_COLD_SEC=${S3LM_COLD_SEC:-1800}
+      - S3LM_CRAWL_CAP=${S3LM_CRAWL_CAP:-20000}
+      - S3LM_INTELLIGENCE_ROOT=/app/intelligence
+      - S3LM_REFERENCE_ROOT=/app/intelligence
+    volumes:
+      - s3lm-data-b5:/root/.local/share/s3-live-monitor
+      - ../intelligence:/app/intelligence
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  s3sync-b5:
+    image: s3lm:latest
+    container_name: s3sync-b5
+    entrypoint: ["python3", "/app/sync/s3-gcs-sync.py"]
+    stop_grace_period: 30s
+    depends_on:
+      s3lm-b5:
+        condition: service_healthy
+    environment:
+      - S3SYNC_BUCKET_URL=https://payment-static.s3.ap-south-1.amazonaws.com
+      - S3SYNC_GCS_BUCKET=${S3LM_GCS_BUCKET:-cbtf-case-evidence-518405669914}
+      - S3SYNC_GCS_PREFIX=s3-mirror-payment-static/
+      - S3SYNC_STATUS_PREFIX=s3-mirror-payment-static-sync/
+      - S3SYNC_SOURCE_LABEL=payment-static
+      - S3SYNC_HOT_PREFIXES=admin/,css/,js/
+      - S3SYNC_STATE_DB=/root/.local/share/s3-sync/state.db
+      - S3SYNC_RATE_PER_SEC=${S3SYNC_RATE_PER_SEC_B5:-8}
+      - S3SYNC_LIST_RATE_PER_SEC=${S3SYNC_LIST_RATE_PER_SEC_B5:-8}
+      - S3SYNC_WORKERS=${S3SYNC_WORKERS_B5:-4}
+      - S3SYNC_NOTIFY_TIMEOUT=${S3SYNC_NOTIFY_TIMEOUT:-8}
+      - S3SYNC_MEM_LIMIT=${S3SYNC_MEM_LIMIT:-8388608}
+      - S3SYNC_QUEUE_MAX=${S3SYNC_QUEUE_MAX:-20000}
+      - S3SYNC_CYCLE_SEC=${S3SYNC_CYCLE_SEC:-60}
+      - S3SYNC_CATCHUP_CYCLE_SEC=${S3SYNC_CATCHUP_CYCLE_SEC:-5}
+      - S3SYNC_MAX_BYTES=${S3SYNC_MAX_BYTES:-536870912}
+      - S3SYNC_MONITOR_URL=http://s3lm-b5:8787
+      - S3SYNC_MONITOR_TOKEN_FILE=/root/.local/share/s3-live-monitor/access-token.txt
+      - S3SYNC_AUDIT_LOG=/app/intelligence/audit/collection-log.jsonl
+      - S3LM_CASE=CASE-2026-CBTF
+      - S3LM_AUTH=STANDING-JUDICIAL-AUTH-ILLEGAL-BETTING
+    volumes:
+      - s3lm-data-b5:/root/.local/share/s3-live-monitor
+      - s3sync-state-b5:/root/.local/share/s3-sync
+      - ../intelligence:/app/intelligence
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qs 's3-gcs-sync' /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # ---------- Bucket 6: payment-api (us-east-1, single index.html at probe) ----------
+  # Dashboard: http://<VM-IP>:85/ · mirror: gs://…/s3-mirror-payment-api/
+  # Added 2026-12-09: anonymous-listable operator-adjacent payment bucket.
+  # At probe time the bucket held a single root object (index.html, not truncated);
+  # DEFAULT/HOT prefix is therefore that object name. If the bucket grows
+  # prefixes, update S3LM_DEFAULT_PREFIXES to match (officer config edit).
+  s3lm-b6:
+    build: .
+    image: s3lm:latest
+    container_name: s3lm-b6
+    command: ["python", "-m", "uvicorn", "backend.app:app", "--host", "0.0.0.0", "--port", "8787", "--workers", "1", "--timeout-graceful-shutdown", "30"]
+    stop_grace_period: 60s
+    ports:
+      - "85:8787"
+    environment:
+      - S3LM_TOKEN=${S3LM_TOKEN_B6:-}
+      - S3LM_NO_GATE=${S3LM_NO_GATE:-}
+      - S3LM_HOST=0.0.0.0
+      - S3LM_PORT=8787
+      - S3LM_OBJECT_SOURCE=gcs
+      - S3LM_GCS_BUCKET=${S3LM_GCS_BUCKET:-cbtf-case-evidence-518405669914}
+      - S3LM_GCS_PREFIX=s3-mirror-payment-api/
+      - S3LM_BUCKET_URL=https://payment-api.s3.us-east-1.amazonaws.com
+      - S3LM_SOURCE_LABEL=payment-api
+      - S3LM_SYNC_STATUS_PREFIX=s3-mirror-payment-api-sync/
+      - S3LM_PEERS=bx-s3-dev-001|80;bxs3dev001|81;tw-artifacts-center|82;bx-s3-dev-002|83;payment-static|84;payment-api|85
+      - S3LM_PEER_INTERNAL=80=http://s3lm:8787;81=http://s3lm-b2:8787;82=http://s3lm-b3:8787;83=http://s3lm-b4:8787;84=http://s3lm-b5:8787;85=http://s3lm-b6:8787
+      - S3LM_PUBLIC_URL=${S3LM_PUBLIC_URL_B6:-http://8.231.108.145:85}
+      - S3LM_DOWNLOADS_SUBDIR=payment-api
+      - S3LM_DEFAULT_PREFIXES=index.html
+      - S3LM_HOT_PREFIXES=index.html
+      - S3LM_ENRICH_MAX_AGE_HOURS=0
+      - S3LM_ENRICH_WORKERS=1
+      - S3LM_ENRICH_BATCH=32
+      - OMP_THREAD_LIMIT=1
+      - S3LM_SLIP_OCR=0
+      - S3LM_COLD_SEC=${S3LM_COLD_SEC:-1800}
+      - S3LM_CRAWL_CAP=${S3LM_CRAWL_CAP:-20000}
+      - S3LM_INTELLIGENCE_ROOT=/app/intelligence
+      - S3LM_REFERENCE_ROOT=/app/intelligence
+    volumes:
+      - s3lm-data-b6:/root/.local/share/s3-live-monitor
+      - ../intelligence:/app/intelligence
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  s3sync-b6:
+    image: s3lm:latest
+    container_name: s3sync-b6
+    entrypoint: ["python3", "/app/sync/s3-gcs-sync.py"]
+    stop_grace_period: 30s
+    depends_on:
+      s3lm-b6:
+        condition: service_healthy
+    environment:
+      - S3SYNC_BUCKET_URL=https://payment-api.s3.us-east-1.amazonaws.com
+      - S3SYNC_GCS_BUCKET=${S3LM_GCS_BUCKET:-cbtf-case-evidence-518405669914}
+      - S3SYNC_GCS_PREFIX=s3-mirror-payment-api/
+      - S3SYNC_STATUS_PREFIX=s3-mirror-payment-api-sync/
+      - S3SYNC_SOURCE_LABEL=payment-api
+      - S3SYNC_HOT_PREFIXES=index.html
+      - S3SYNC_STATE_DB=/root/.local/share/s3-sync/state.db
+      - S3SYNC_RATE_PER_SEC=${S3SYNC_RATE_PER_SEC_B6:-8}
+      - S3SYNC_LIST_RATE_PER_SEC=${S3SYNC_LIST_RATE_PER_SEC_B6:-8}
+      - S3SYNC_WORKERS=${S3SYNC_WORKERS_B6:-4}
+      - S3SYNC_NOTIFY_TIMEOUT=${S3SYNC_NOTIFY_TIMEOUT:-8}
+      - S3SYNC_MEM_LIMIT=${S3SYNC_MEM_LIMIT:-8388608}
+      - S3SYNC_QUEUE_MAX=${S3SYNC_QUEUE_MAX:-20000}
+      - S3SYNC_CYCLE_SEC=${S3SYNC_CYCLE_SEC:-60}
+      - S3SYNC_CATCHUP_CYCLE_SEC=${S3SYNC_CATCHUP_CYCLE_SEC:-5}
+      - S3SYNC_MAX_BYTES=${S3SYNC_MAX_BYTES:-536870912}
+      - S3SYNC_MONITOR_URL=http://s3lm-b6:8787
+      - S3SYNC_MONITOR_TOKEN_FILE=/root/.local/share/s3-live-monitor/access-token.txt
+      - S3SYNC_AUDIT_LOG=/app/intelligence/audit/collection-log.jsonl
+      - S3LM_CASE=CASE-2026-CBTF
+      - S3LM_AUTH=STANDING-JUDICIAL-AUTH-ILLEGAL-BETTING
+    volumes:
+      - s3lm-data-b6:/root/.local/share/s3-live-monitor
+      - s3sync-state-b6:/root/.local/share/s3-sync
+      - ../intelligence:/app/intelligence
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qs 's3-gcs-sync' /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 volumes:
   s3lm-data:
   s3sync-state:
@@ -495,3 +685,7 @@ volumes:
   s3sync-state-b3:
   s3lm-data-b4:
   s3sync-state-b4:
+  s3lm-data-b5:
+  s3sync-state-b5:
+  s3lm-data-b6:
+  s3sync-state-b6:

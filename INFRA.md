@@ -22,10 +22,12 @@
 | Bucket-2 dashboard | `http://8.231.108.145:81/` — `bxs3dev001` (690K keys, deposit/withdrawal slips) |
 | Bucket-3 dashboard | `http://8.231.108.145:82/` — `tw-artifacts-center` (10K keys, QR/proofs/brand themes) |
 | Bucket-4 dashboard | `http://8.231.108.145:83/` — `bx-s3-dev-002` |
-| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82, 0.0.0.0/0) + `default-allow-http` (tcp:80) |
+| Bucket-5 dashboard | `http://8.231.108.145:84/` — `payment-static` (added 2026-12-09, ap-south-1 Django admin static; lean: OCR off, 2G cap) |
+| Bucket-6 dashboard | `http://8.231.108.145:85/` — `payment-api` (added 2026-12-09, us-east-1; single-object bucket at probe) |
+| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82, 0.0.0.0/0) + `default-allow-http` (tcp:80). **2026-12-09: ports 84/85 require updating this rule** (`gcloud compute firewall-rules update allow-s3lm-extra-dashboards --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`) or b5/b6 are localhost-only |
 | Health endpoint | `http://<IP>[:port]/api/healthz` (public, no auth) |
 | App dir on VM | `/opt/s3lm/s3-live-monitor` (git clone of this repo, branch `main`) |
-| Containers | Four dashboards `s3lm[-b2/-b3/-b4]` (:80–83) and four workers `s3sync[-b2/-b3/-b4]` |
+| Containers | Six dashboards `s3lm[-b2/-b3/-b4/-b5/-b6]` (:80–85) and six workers `s3sync[-b2/-b3/-b4/-b5/-b6]` |
 | Dashboard auth | SINGLE shared key (2026-09-20): all three dashboards (`s3lm`, `s3lm-b2`, `s3lm-b3`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2/b3 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all three files + restart.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
 | Watchdog | `/usr/local/bin/s3lm-watchdog.sh` via cron `/etc/cron.d/s3lm-watchdog` (restarts `s3lm` only after 3 consecutive failed checks; logs to syslog as `s3lm-watchdog`) |
 
@@ -105,6 +107,8 @@ curl -s -m 10 http://127.0.0.1/api/healthz && echo         # :80 (b1)
 curl -s -m 10 http://127.0.0.1:81/api/healthz && echo      # :81 (b2)
 curl -s -m 10 http://127.0.0.1:82/api/healthz && echo      # :82 (b3)
 curl -s -m 10 http://127.0.0.1:83/api/healthz && echo      # :83 (b4)
+curl -s -m 10 http://127.0.0.1:84/api/healthz && echo      # :84 (b5 payment-static)
+curl -s -m 10 http://127.0.0.1:85/api/healthz && echo      # :85 (b6 payment-api)
 grep 's3lm-watchdog' /var/log/syslog | tail -n 5           # watchdog restarts
 sudo docker logs --since 10m s3lm 2>&1 | tail -n 30        # app logs
 sudo docker logs --since 10m s3sync 2>&1 | tail -n 30      # mirror-worker logs
@@ -115,6 +119,16 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
 
 ## 6. Change log (keep this updated when infra moves)
 
+- 2026-12-09, ~15:25 UTC: **Buckets 5–6 added** (`payment-static` :84 ap-south-1,
+  `payment-api` :85 us-east-1; lean instances, OCR off). Both anonymous-listable at
+  probe (deep-preserve-dashboard phase). PEERS/PEER_INTERNAL updated on all
+  dashboards; mirrors `s3-mirror-payment-static/`, `s3-mirror-payment-api/`.
+  **Deploy pending:** run `./deploy/ship.sh` from an authenticated host + update
+  firewall rule `allow-s3lm-extra-dashboards` to include tcp:84,85.
+  Watchlist deliberately NOT mirrored: `business-apk-store-495456622134-…`
+  (ListBucket 403, objects public — HEAD inventory in case evidence),
+  `gc-seo-bucket` (private), referral/unattributed buckets (`uploads-live`,
+  `chats`, `notificationss3`, `wallet-images`, … — see case REPORT §3).
 - 2026-12-02, 06:30 UTC: **Recovered the dashboard after a stopped VM.**
   `s3lm-budget` was found `TERMINATED` (clean ACPI power-off on 2026-12-01
   17:33 UTC) and was started; all eight containers and all four dashboards are
