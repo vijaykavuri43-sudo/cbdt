@@ -24,11 +24,11 @@
 | Bucket-4 dashboard | `http://8.231.108.145:83/` — `bx-s3-dev-002` |
 | Bucket-5 dashboard | `http://8.231.108.145:84/` — `payment-static` (added 2026-12-09, ap-south-1 Django admin static; lean: OCR off, 2G cap) |
 | Bucket-6 dashboard | `http://8.231.108.145:85/` — `payment-api` (added 2026-12-09, us-east-1; single-object bucket at probe) |
-| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82, 0.0.0.0/0) + `default-allow-http` (tcp:80). **2026-12-09: ports 84/85 require updating this rule** (`gcloud compute firewall-rules update allow-s3lm-extra-dashboards --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`) or b5/b6 are localhost-only |
+| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82,83,84,85, 0.0.0.0/0) + `default-allow-http` (tcp:80). **Verified/updated 2026-12-09** with the dedicated operator config: `CLOUDSDK_CONFIG=~/.config/gcloud-s3lm ~/google-cloud-sdk/bin/gcloud --account=jk5391775@gmail.com compute firewall-rules update allow-s3lm-extra-dashboards --project=project-9641a7b9-3759-4c98-9b8 --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`. Do NOT use the default `~/.config/gcloud` identity (`jk5391775@gmail.com` is not logged in there — that is what produced the earlier false "lacks compute.firewalls.get" result) |
 | Health endpoint | `http://<IP>[:port]/api/healthz` (public, no auth) |
 | App dir on VM | `/opt/s3lm/s3-live-monitor` (git clone of this repo, branch `main`) |
 | Containers | Six dashboards `s3lm[-b2/-b3/-b4/-b5/-b6]` (:80–85) and six workers `s3sync[-b2/-b3/-b4/-b5/-b6]` |
-| Dashboard auth | SINGLE shared key (2026-09-20): all three dashboards (`s3lm`, `s3lm-b2`, `s3lm-b3`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2/b3 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all three files + restart.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
+| Dashboard auth | SINGLE shared key (2026-09-20, extended to b5/b6 2026-12-09): all six dashboards (`s3lm`, `s3lm-b2`…`s3lm-b6`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2–b6 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all six files + restart the dashboards. Sync workers share the same volume file and reload it by mtime — no sync restart needed.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
 | Watchdog | `/usr/local/bin/s3lm-watchdog.sh` via cron `/etc/cron.d/s3lm-watchdog` (restarts `s3lm` only after 3 consecutive failed checks; logs to syslog as `s3lm-watchdog`) |
 
 ## 2. SSH — copy-paste (ALWAYS pass `--project` and `--zone`)
@@ -96,13 +96,13 @@ cd s3-live-monitor
 ```
 
 Rules: fix locally → run `pytest` (all tests must pass) → `ship.sh` → verify
-`http://<IP>/api/healthz` is 200 and `docker ps` shows all eight containers healthy.
+`http://<IP>/api/healthz` is 200 (and :81–:85) and `docker ps` shows all twelve containers healthy.
 Never edit code directly on the VM — the next deploy (`git reset --hard`) wipes it.
 
 ## 5. Quick triage cheat-sheet (on the VM)
 
 ```bash
-sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 8 containers healthy
+sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 12 containers healthy
 curl -s -m 10 http://127.0.0.1/api/healthz && echo         # :80 (b1)
 curl -s -m 10 http://127.0.0.1:81/api/healthz && echo      # :81 (b2)
 curl -s -m 10 http://127.0.0.1:82/api/healthz && echo      # :82 (b3)
@@ -123,8 +123,17 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
   `payment-api` :85 us-east-1; lean instances, OCR off). Both anonymous-listable at
   probe (deep-preserve-dashboard phase). PEERS/PEER_INTERNAL updated on all
   dashboards; mirrors `s3-mirror-payment-static/`, `s3-mirror-payment-api/`.
-  **Deploy pending:** run `./deploy/ship.sh` from an authenticated host + update
-  firewall rule `allow-s3lm-extra-dashboards` to include tcp:84,85.
+  **Deploy completed 2026-12-09 (~15:25 UTC containers up; firewall/token
+  verified ~15:36 UTC):** firewall rule `allow-s3lm-extra-dashboards` updated to
+  tcp:81–85 via `~/.config/gcloud-s3lm` as `jk5391775@gmail.com` on
+  `project-9641a7b9-3759-4c98-9b8` (the default gcloud identity lacks this
+  account — earlier "lacks compute.firewalls.get" was that wrong config).
+  External `http://8.231.108.145:84|85/api/healthz` = 200, and authenticated
+  `/api/status` (shared key) returns b5 `payment-static` (2,231 objects) and
+  b6 `payment-api` (1 object) with all six peers [80–85] — b5/b6 token files
+  first had to be synced to the shared key (they were auto-generated distinct;
+  `locked — access key required`) and `s3lm-b5`/`s3lm-b6` restarted. All
+  twelve containers healthy; s3sync-b5/b6 cycles running.
   Watchlist deliberately NOT mirrored: `business-apk-store-495456622134-…`
   (ListBucket 403, objects public — HEAD inventory in case evidence),
   `gc-seo-bucket` (private), referral/unattributed buckets (`uploads-live`,
