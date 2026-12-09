@@ -21,7 +21,7 @@
 | Dashboard URL | `http://8.231.108.145/` (re-check IP first) — bucket 1 `bx-s3-dev-001` |
 | Bucket-2 dashboard | `http://8.231.108.145:81/` — `bxs3dev001` (690K keys, deposit/withdrawal slips) |
 | Bucket-3 dashboard | `http://8.231.108.145:82/` — `tw-artifacts-center` (10K keys, QR/proofs/brand themes) |
-| Bucket-4 dashboard | `http://8.231.108.145:83/` — `bx-s3-dev-002` |
+| Bucket-4 dashboard | `http://8.231.108.145:83/` — `bx-s3-dev-002` (**hidden in Sources switcher since 2026-12-09**: 100% key-subset of b1, zero unique keys — see changelog; direct :83 links and the GCS mirror are preserved) |
 | Bucket-5 dashboard | `http://8.231.108.145:84/` — `payment-static` (added 2026-12-09, ap-south-1 Django admin static; lean: OCR off, 2G cap) |
 | Bucket-6 dashboard | `http://8.231.108.145:85/` — `payment-api` (added 2026-12-09, us-east-1; single-object bucket at probe) |
 | Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82,83,84,85, 0.0.0.0/0) + `default-allow-http` (tcp:80). **Verified/updated 2026-12-09** with the dedicated operator config: `CLOUDSDK_CONFIG=~/.config/gcloud-s3lm ~/google-cloud-sdk/bin/gcloud --account=jk5391775@gmail.com compute firewall-rules update allow-s3lm-extra-dashboards --project=project-9641a7b9-3759-4c98-9b8 --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`. Do NOT use the default `~/.config/gcloud` identity (`jk5391775@gmail.com` is not logged in there — that is what produced the earlier false "lacks compute.firewalls.get" result) |
@@ -118,6 +118,28 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
 ```
 
 ## 6. Change log (keep this updated when infra moves)
+
+- 2026-12-09, duplicate audit (all six sources, manifest DBs on VM): ports map
+  to six distinct upstream buckets, but **b4 `bx-s3-dev-002` (:83) is a bulk-copy
+  snapshot of b1 `bx-s3-dev-001` (:80)** — all 1,196,099 b4 keys exist in b1
+  (0 keys unique to b4; 1,194,391 same etag+size, remaining 1,708 same size with
+  multipart-etag differences only, all >5 MB; b4 LastModified all in the
+  2026-10-04 copy window). Action: **b4 hidden** by removing
+  `bx-s3-dev-002|83` from `S3LM_PEERS`/`S3LM_PEER_INTERNAL` on all dashboards;
+  `s3lm-b4`/`s3sync-b4`, firewall tcp:83 and the
+  `s3-mirror-bx-s3-dev-002/` GCS mirror are preserved untouched (b4-baked
+  exhibit links keep working). Other overlaps: b1–b2 share only 1,147 keys
+  (shared theme assets); b3/b5/b6 share zero keys with any bucket. Within-bucket
+  identical-content re-uploads (b1: 113,256 extra copies/41.7 GB; b2: 35,779;
+  b3: 12,735) are distinct upstream uploads at distinct keys — retained as
+  evidence (manifest rows must match the mirrors; the collector would
+  resurrect deleted rows anyway). b5 `payment-static` is internally nested
+  (`p/s/`, `p/s/p/s/` re-uploads of the Django admin static tree: 2,231 rows =
+  851 canonical keys / 830 distinct contents), but the 2026-06-26 `p/s/p/s/`
+  tree also carries 133 canonical files found nowhere shallower + 41 updated
+  files, so no subtree was hidden; the default feed prefixes
+  (`admin/,css/,js/,fonts/,img/`) already exclude `p/`. b6 `payment-api` is a
+  single 271-byte `index.html` ("Payment!!", 2022-06-03), unique etag.
 
 - 2026-12-09, ~15:25 UTC: **Buckets 5–6 added** (`payment-static` :84 ap-south-1,
   `payment-api` :85 us-east-1; lean instances, OCR off). Both anonymous-listable at
