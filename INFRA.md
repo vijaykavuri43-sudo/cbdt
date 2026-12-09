@@ -119,6 +119,20 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
 
 ## 6. Change log (keep this updated when infra moves)
 
+- 2026-12-09, watchlist deep census (`intelligence/analysis/CASE-2026-CBTF/bucket-deep-census-2026-12-09/`): anonymous metadata census of the
+  not-mirrored watchlist — `bookie` (37 keys, all 2008 legacy gambling-software
+  zips), `mongo-s3` (7 keys, researcher canaries incl. probes uploaded
+  2026-12-09), `lotus-db` (235 MTG-log CSVs, 2019), `exchange-docs` (465 Pinax
+  docs, 2018) all dismissed as unrelated/legacy; `logs-s3` (878 keys, list-only,
+  bodies 403, still written 2026-12-08) and the private five (`gc-seo-bucket`,
+  `exchange-kyc`, `vpag`, `temp-uploads-live`, `agent-logs-s3` — HEAD 403 +
+  region confirmed) remain Tier-3 AWS-legal targets. `chats` (1,143 keys),
+  `wallet-images` (202 keys, KYC subset + today's researcher probes),
+  `notificationss3`, `whitelabel-s3` (650 keys, frozen since 2025-01-28) stay
+  **unmirrored** (PII; prior IO gate). Only clean new mirror candidate:
+  `games-assets` (188 keys/39 MB casino art, updated 2026-11-05) — IO decision.
+  Vendor APK store re-census from live b3 `business.json` (367 files): same 99
+  store URLs as the 2026-12-09 inventory, 0 new; all 99 now resolve HTTP 200.
 - 2026-12-09, duplicate audit (all six sources, manifest DBs on VM): ports map
   to six distinct upstream buckets, but **b4 `bx-s3-dev-002` (:83) is a bulk-copy
   snapshot of b1 `bx-s3-dev-001` (:80)** — all 1,196,099 b4 keys exist in b1
