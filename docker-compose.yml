@@ -676,6 +676,36 @@ services:
       timeout: 5s
       retries: 3
 
+  # ---------- Bucket watch (LIST-ONLY metadata monitor, no object downloads) ----------
+  # Watches buckets deliberately NOT mirrored (unattributed/referral: bookie, mongo-s3,
+  # logs-s3, chats, wallet-images, business-apk-store, gc-seo-bucket, ...). Publishes
+  # gs://<evidence>/s3-mirror-watch/status.json hourly. Never GETs objects, never writes
+  # to watched buckets. See sync/watchlist.json + sync/bucket_watch.py.
+  bucketwatch:
+    image: s3lm:latest
+    container_name: bucketwatch
+    entrypoint: ["python3", "/app/sync/bucket_watch.py"]
+    stop_grace_period: 30s
+    environment:
+      - BUCKET_WATCHLIST=/app/sync/watchlist.json
+      - WATCH_INTERVAL_SEC=${WATCH_INTERVAL_SEC:-3600}
+      - WATCH_MAX_PAGES=${WATCH_MAX_PAGES:-6}
+      - WATCH_GCS_BUCKET=${S3LM_GCS_BUCKET:-cbtf-case-evidence-518405669914}
+      - S3LM_CASE=CASE-2026-CBTF
+      - S3LM_AUTH=STANDING-JUDICIAL-AUTH-ILLEGAL-BETTING
+    volumes:
+      - ../intelligence:/app/intelligence
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 600M
+    healthcheck:
+      test: ["CMD-SHELL", "grep -qs 'bucket_watch' /proc/1/cmdline"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
 volumes:
   s3lm-data:
   s3sync-state:

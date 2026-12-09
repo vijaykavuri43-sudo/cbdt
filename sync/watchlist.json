@@ -1,0 +1,15 @@
+[
+  {"bucket": "business-apk-store-495456622134-ap-southeast-1-an", "region": "ap-southeast-1", "label": "vendor APK store (173 tw tenants)", "reason": "ListBucket 403, objects public by HEAD; sync daemon cannot enumerate. HEAD inventory in case evidence; production = AWS Tier-3."},
+  {"bucket": "gc-seo-bucket", "region": "eu-west-2", "label": "lotus template SEO bucket (referenced in JS)", "reason": "Private 403; existence-provable only. Tier-3 AWS ladder."},
+  {"bucket": "bookie", "region": "us-east-1", "label": "betting tooling zips", "reason": "Unattributed case lead (Oct-31 §2.3). List-only watch; promote only with attribution + IO direction."},
+  {"bucket": "mongo-s3", "region": "us-west-2", "label": "mongo-s3 (probe artefacts at listing)", "reason": "Unattributed case lead. List-only watch."},
+  {"bucket": "exchange-docs", "region": "us-east-1", "label": "exchange docs tree", "reason": "Unattributed case lead. List-only watch."},
+  {"bucket": "logs-s3", "region": "eu-north-1", "label": "logsweb2024+ log objects", "reason": "Unattributed case lead, still being written (newest 2026-12-08 at census). List-only watch."},
+  {"bucket": "ag-profile", "region": "ap-south-1", "label": "Angular SPA profile app", "reason": "Unattributed case lead. List-only watch."},
+  {"bucket": "lotus-db", "region": "us-west-2", "label": "card-game CSVs", "reason": "Unattributed case lead. List-only watch."},
+  {"bucket": "chats", "region": "eu-west-2", "label": "chat export (parquet/wav)", "reason": "Third-party personal data; NOT mirrored into case bucket. Metadata counts only."},
+  {"bucket": "notificationss3", "region": "eu-west-1", "label": "profile photos", "reason": "Third-party personal data; NOT mirrored. Metadata counts only."},
+  {"bucket": "wallet-images", "region": "ap-southeast-1", "label": "wallet images (referral exhibit)", "reason": "Referral track (CERT-In/AWS), evidence contaminated per Oct records. Metadata counts only."},
+  {"bucket": "payment", "region": "ap-southeast-1", "label": "gateway logos (fenced 2026-12)", "reason": "403 since deep-1 recheck; watch for re-opening. Production via AWS Tier-3."},
+  {"bucket": "exchange-media", "region": "ap-southeast-1", "label": "crypto icon CDN (AllAccessDisabled)", "reason": "Account/bucket disabled; watch records status change only."}
+]

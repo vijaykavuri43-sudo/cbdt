@@ -27,7 +27,7 @@
 | Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82,83,84,85, 0.0.0.0/0) + `default-allow-http` (tcp:80). **Verified/updated 2026-12-09** with the dedicated operator config: `CLOUDSDK_CONFIG=~/.config/gcloud-s3lm ~/google-cloud-sdk/bin/gcloud --account=jk5391775@gmail.com compute firewall-rules update allow-s3lm-extra-dashboards --project=project-9641a7b9-3759-4c98-9b8 --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`. Do NOT use the default `~/.config/gcloud` identity (`jk5391775@gmail.com` is not logged in there — that is what produced the earlier false "lacks compute.firewalls.get" result) |
 | Health endpoint | `http://<IP>[:port]/api/healthz` (public, no auth) |
 | App dir on VM | `/opt/s3lm/s3-live-monitor` (git clone of this repo, branch `main`) |
-| Containers | Six dashboards `s3lm[-b2/-b3/-b4/-b5/-b6]` (:80–85) and six workers `s3sync[-b2/-b3/-b4/-b5/-b6]` |
+| Containers | Six dashboards `s3lm[-b2/-b3/-b4/-b5/-b6]` (:80–85), six workers `s3sync[-b2/-b3/-b4/-b5/-b6]`, plus `bucketwatch` (LIST-only watchlist metadata monitor → `s3-mirror-watch/status.json` in evidence GCS, hourly; never downloads objects) |
 | Dashboard auth | SINGLE shared key (2026-09-20, extended to b5/b6 2026-12-09): all six dashboards (`s3lm`, `s3lm-b2`…`s3lm-b6`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2–b6 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all six files + restart the dashboards. Sync workers share the same volume file and reload it by mtime — no sync restart needed.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
 | Watchdog | `/usr/local/bin/s3lm-watchdog.sh` via cron `/etc/cron.d/s3lm-watchdog` (restarts `s3lm` only after 3 consecutive failed checks; logs to syslog as `s3lm-watchdog`) |
 
@@ -141,6 +141,11 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
   (`admin/,css/,js/,fonts/,img/`) already exclude `p/`. b6 `payment-api` is a
   single 271-byte `index.html` ("Payment!!", 2022-06-03), unique etag.
 
+- 2026-12-09, ~15:55 UTC: **Bucket-watch service added** (`bucketwatch`, LIST-only
+  metadata monitor over `sync/watchlist.json` — 13 unattributed/referral buckets
+  incl. `business-apk-store-…`, `gc-seo-bucket`, `bookie`, `logs-s3`, `chats`,
+  `wallet-images`). Publishes `s3-mirror-watch/status.json` hourly; never downloads
+  objects or writes to watched buckets. Local `--once` verified + unit tests pass.
 - 2026-12-09, ~15:25 UTC: **Buckets 5–6 added** (`payment-static` :84 ap-south-1,
   `payment-api` :85 us-east-1; lean instances, OCR off). Both anonymous-listable at
   probe (deep-preserve-dashboard phase). PEERS/PEER_INTERNAL updated on all
