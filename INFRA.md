@@ -24,11 +24,12 @@
 | Bucket-4 dashboard | `http://8.231.108.145:83/` — `bx-s3-dev-002` (**hidden in Sources switcher since 2026-12-09**: 100% key-subset of b1, zero unique keys — see changelog; direct :83 links and the GCS mirror are preserved) |
 | Bucket-5 dashboard | `http://8.231.108.145:84/` — `payment-static` (added 2026-12-09, ap-south-1 Django admin static; lean: OCR off, 2G cap) |
 | Bucket-6 dashboard | `http://8.231.108.145:85/` — `payment-api` (added 2026-12-09, us-east-1; single-object bucket at probe) |
-| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82,83,84,85, 0.0.0.0/0) + `default-allow-http` (tcp:80). **Verified/updated 2026-12-09** with the dedicated operator config: `CLOUDSDK_CONFIG=~/.config/gcloud-s3lm ~/google-cloud-sdk/bin/gcloud --account=jk5391775@gmail.com compute firewall-rules update allow-s3lm-extra-dashboards --project=project-9641a7b9-3759-4c98-9b8 --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85`. Do NOT use the default `~/.config/gcloud` identity (`jk5391775@gmail.com` is not logged in there — that is what produced the earlier false "lacks compute.firewalls.get" result) |
+| Bucket-7 dashboard | `http://8.231.108.145:86/` — `games-assets` (added 2026-12-09, ap-southeast-1 casino banner/cover/icon art; 188 keys/39 MB at census) |
+| Firewall | `allow-s3lm-extra-dashboards` (tcp:81,82,83,84,85,86, 0.0.0.0/0) + `default-allow-http` (tcp:80). **Verified/updated 2026-12-09** with the dedicated operator config: `CLOUDSDK_CONFIG=~/.config/gcloud-s3lm ~/google-cloud-sdk/bin/gcloud --account=jk5391775@gmail.com compute firewall-rules update allow-s3lm-extra-dashboards --project=project-9641a7b9-3759-4c98-9b8 --allow=tcp:81,tcp:82,tcp:83,tcp:84,tcp:85,tcp:86`. Do NOT use the default `~/.config/gcloud` identity (`jk5391775@gmail.com` is not logged in there — that is what produced the earlier false "lacks compute.firewalls.get" result) |
 | Health endpoint | `http://<IP>[:port]/api/healthz` (public, no auth) |
 | App dir on VM | `/opt/s3lm/s3-live-monitor` (git clone of this repo, branch `main`) |
-| Containers | Six dashboards `s3lm[-b2/-b3/-b4/-b5/-b6]` (:80–85), six workers `s3sync[-b2/-b3/-b4/-b5/-b6]`, plus `bucketwatch` (LIST-only watchlist metadata monitor → `s3-mirror-watch/status.json` in evidence GCS, hourly; never downloads objects) |
-| Dashboard auth | SINGLE shared key (2026-09-20, extended to b5/b6 2026-12-09): all six dashboards (`s3lm`, `s3lm-b2`…`s3lm-b6`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2–b6 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all six files + restart the dashboards. Sync workers share the same volume file and reload it by mtime — no sync restart needed.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
+| Containers | Seven dashboards `s3lm[-b2/-b3/-b4/-b5/-b6/-b7]` (:80–86), seven workers `s3sync[-b2/-b3/-b4/-b5/-b6/-b7]`, plus `bucketwatch` (LIST-only watchlist metadata monitor → `s3-mirror-watch/status.json` in evidence GCS, hourly; never downloads objects) |
+| Dashboard auth | SINGLE shared key (2026-09-20, extended to b5/b6 2026-12-09): all seven dashboards (`s3lm`, `s3lm-b2`…`s3lm-b7`) accept the primary key — read it via `docker exec s3lm cat /root/.local/share/s3-live-monitor/access-token.txt` **on the VM**. (b2–b6 token files in their volumes were overwritten with the primary key; volumes persist across deploys so it survives redeploys. To rotate: write new key to all seven files + restart the dashboards. Sync workers share the same volume file and reload it by mtime — no sync restart needed.) Every `/api` route except `/api/healthz` needs `Authorization: Bearer <key>` |
 | Watchdog | `/usr/local/bin/s3lm-watchdog.sh` via cron `/etc/cron.d/s3lm-watchdog` (restarts `s3lm` only after 3 consecutive failed checks; logs to syslog as `s3lm-watchdog`) |
 
 ## 2. SSH — copy-paste (ALWAYS pass `--project` and `--zone`)
@@ -96,19 +97,20 @@ cd s3-live-monitor
 ```
 
 Rules: fix locally → run `pytest` (all tests must pass) → `ship.sh` → verify
-`http://<IP>/api/healthz` is 200 (and :81–:85) and `docker ps` shows all twelve containers healthy.
+`http://<IP>/api/healthz` is 200 (and :81–:86) and `docker ps` shows all fourteen dashboard/sync containers healthy (+bucketwatch).
 Never edit code directly on the VM — the next deploy (`git reset --hard`) wipes it.
 
 ## 5. Quick triage cheat-sheet (on the VM)
 
 ```bash
-sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 12 containers healthy
+sudo docker ps --format 'table {{.Names}}\t{{.Status}}'   # 14 dashboard/sync containers healthy (+bucketwatch)
 curl -s -m 10 http://127.0.0.1/api/healthz && echo         # :80 (b1)
 curl -s -m 10 http://127.0.0.1:81/api/healthz && echo      # :81 (b2)
 curl -s -m 10 http://127.0.0.1:82/api/healthz && echo      # :82 (b3)
 curl -s -m 10 http://127.0.0.1:83/api/healthz && echo      # :83 (b4)
 curl -s -m 10 http://127.0.0.1:84/api/healthz && echo      # :84 (b5 payment-static)
 curl -s -m 10 http://127.0.0.1:85/api/healthz && echo      # :85 (b6 payment-api)
+curl -s -m 10 http://127.0.0.1:86/api/healthz && echo      # :86 (b7 games-assets)
 grep 's3lm-watchdog' /var/log/syslog | tail -n 5           # watchdog restarts
 sudo docker logs --since 10m s3lm 2>&1 | tail -n 30        # app logs
 sudo docker logs --since 10m s3sync 2>&1 | tail -n 30      # mirror-worker logs
@@ -118,6 +120,22 @@ sudo docker logs --since 10m s3sync-b4 2>&1 | tail -n 30   # b4 mirror logs
 ```
 
 ## 6. Change log (keep this updated when infra moves)
+
+- 2026-12-09, **b7 `games-assets` added (:86)** + vendor-APK deep mining
+  (`intelligence/analysis/CASE-2026-CBTF/bucket-deep-extract-2026-12-09/`):
+  lean `s3lm-b7`/`s3sync-b7` (OCR off, 2G/600M), mirror
+  `s3-mirror-games-assets/`, PEERS now [80,81,82,84,85,86] on all dashboards,
+  firewall tcp:86 added, b7 token synced to the shared key on first deploy.
+  APK mining (guide 05/16 §10): all **99 vendor-store APKs downloaded**
+  (`intelligence/artifacts/vendor-apk-store-2026-12-09/`), DEX+bundle scanned —
+  **28 new tenant APKs since Oct + `reddy66` rebuilt 2026-11-17**, every one
+  signed by the same bulk Android-Debug cert `FA:C6:17:45:…` (no new identity
+  cert), `api.b2cadmin.vip` + `/api/business/app-domain` in **99/99**, and
+  **zero** hits for gc-seo-bucket/S3-host refs/AKIA/AIza/wallets/t.me/wa.me/wss
+  (email-regex hits are protobuf class-name noise). Live `business.json`
+  census (367 files, 365 folders): 67 new folder names vs Oct (alias domains +
+  `404reddyanna` B2B sub-tenants), 78 distinct owner-WhatsApp values, 36
+  Telegram, 0 emails.
 
 - 2026-12-09, watchlist deep census (`intelligence/analysis/CASE-2026-CBTF/bucket-deep-census-2026-12-09/`): anonymous metadata census of the
   not-mirrored watchlist — `bookie` (37 keys, all 2008 legacy gambling-software
